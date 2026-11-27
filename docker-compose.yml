@@ -1,0 +1,37 @@
+
+services:
+  localstack:
+    image: localstack/localstack:latest
+    container_name: habitloop-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: apigatewayv2
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN}
+      DEBUG: "0"
+      PERSISTENCE: "1"
+    volumes:
+      - "./.localstack:/var/lib/localstack"
+    networks:
+      - habitloop-network
+
+  user-service:
+    build:
+      context: ./backend/apps/user-service
+      dockerfile: Dockerfile
+    container_name: habitloop-user-service
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      NODE_ENV: development
+    volumes:
+      - ./backend/apps/user-service/src:/app/src
+    networks:
+      - habitloop-network
+    restart: unless-stopped
+
+networks:
+  habitloop-network:
+    name: habitloop-network
+    external: true
