@@ -3,3 +3,4 @@ node_modules/
 .localstack/
 awscliv2.zip
 /aws
+.claude/
