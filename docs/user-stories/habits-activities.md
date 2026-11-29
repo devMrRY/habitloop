@@ -14,7 +14,7 @@ As a user, I want to create a habit, so that I can track it in HabitLoop.
 **Acceptance criteria**
 1. `activity-service` stores the habit in `activities.habits`. The owner is the calling user (`req.ctx.userId`), never a user ID sent in the request body.
 2. The habit belongs to the user, not to any tenant.
-3. A habit name must be unique for that user across **all** of their habits, including archived ones.
+3. A habit name must be unique for that user across **all** of their habits, including archived ones. Challenge habits (`source = 'challenge'`) are exempt from this rule.
 4. The habit can have a `preferred_time`, which is its start time of day.
 5. The habit's category is chosen from a dropdown of the interests catalog and stored as an interest ID. `activity-service` checks the ID with `user-service` over REST, through a Redis cache.
 6. A new habit starts with the status `active`.
@@ -38,6 +38,7 @@ As a user, I want to set and later change my habit's schedule, so that HabitLoop
 4. If the schedule is changed several times on the same day, the latest change is kept.
 5. `days_of_week` uses ISO numbering: 1 is Monday and 7 is Sunday.
 6. The request body is validated with a Joi schema in `activity-service`.
+7. A challenge habit (`source = 'challenge'`) can't be edited and its schedule can't be changed by the participant.
 
 **Plan reference:** §1 Habits (tenant-agnostic: Schedule changes, Dates and times), §3 Postgres (RDS), §4 Services, §6 Validation (Joi)
 

@@ -46,7 +46,7 @@ As a user, I want to log in with my email and password, so that I receive the to
 1. `/auth/login` is a public route on the API Gateway, so no token is needed.
 2. Login requires `email` and `password`. A wrong email or password doesn't return any tokens.
 3. A successful login returns an access token for the **HabitLoop tenant** and a refresh token.
-4. The access token contains `{ sub, tenantId, tenantRole, typ: "access", iss, aud, exp }`, where `tenantId` is the HabitLoop tenant and `tenantRole` is the user's role there. It is valid for 15 minutes.
+4. The access token contains `{ sub, name, email, tenantId, tenantRole, typ: "access", iss, aud, exp }`, where `tenantId` is the HabitLoop tenant and `tenantRole` is the user's role there. It is valid for 15 minutes.
 5. The refresh token is valid for 72 hours from login and is stored hashed in `users.refresh_tokens`.
 6. Community roles are not included in the token.
 7. `/auth/login` counts toward the combined limit of 50 requests per minute per IP for public routes (US-AUTH-12).
@@ -127,9 +127,9 @@ As the system, I want the API Gateway to verify every request to a protected rou
 **Acceptance criteria**
 1. Protected routes use a Lambda authorizer that verifies the RS256 JWT with the public key from `/.well-known/jwks.json`.
 2. The public routes are `/auth/signup`, `/auth/login`, `/auth/refresh`, `/auth/password-reset/*`, `/.well-known/jwks.json` and `/integrations/webhooks/*`. Every other route is protected.
-3. When verification succeeds, the authorizer returns the context `{ userId, tenantId, tenantRole }`.
-4. The gateway forwards the request to the right service with the headers `x-user-id`, `x-tenant-id` and `x-tenant-role` from the authorizer context.
-5. Any `x-user-id`, `x-tenant-id` or `x-tenant-role` header sent by the client is stripped before forwarding.
+3. When verification succeeds, the authorizer returns the context `{ userId, name, email, tenantId, tenantRole }`.
+4. The gateway forwards the request to the right service with the headers `x-user-id`, `x-user-name`, `x-user-email`, `x-tenant-id` and `x-tenant-role` from the authorizer context.
+5. Any `x-user-id`, `x-user-name`, `x-user-email`, `x-tenant-id` or `x-tenant-role` header sent by the client is stripped before forwarding.
 6. A request with a missing or invalid token doesn't reach any service.
 7. During local development, the same authorizer and routes run on LocalStack (API Gateway).
 
@@ -141,10 +141,10 @@ As the system, I want the API Gateway to verify every request to a protected rou
 As a backend service, I want a shared middleware that reads and validates the gateway's context headers, so that every service identifies the caller's user, tenant and role the same way.
 
 **Acceptance criteria**
-1. `packages/common` provides a context middleware that validates the `x-user-id`, `x-tenant-id` and `x-tenant-role` headers with Joi.
-2. When the headers are valid, the middleware sets `req.ctx = { userId, tenantId, tenantRole }`.
+1. `packages/common` provides a context middleware that validates the `x-user-id`, `x-user-name`, `x-user-email`, `x-tenant-id` and `x-tenant-role` headers with Joi.
+2. When the headers are valid, the middleware sets `req.ctx = { userId, name, email, tenantId, tenantRole }`.
 3. A request whose context headers fail validation doesn't reach the route handler.
-4. Each request's database work runs in a transaction that sets `app.user_id` and `app.tenant_id` from `req.ctx` (`SET LOCAL`), so row-level security policies apply.
+4. Each request's database work runs in a transaction that sets `app.user_id`, `app.tenant_id` and `app.tenant_role` from `req.ctx` (`SET LOCAL`), so row-level security policies apply.
 5. Services can be reached only through the gateway. In AWS that means private subnets, an internal ALB and a VPC Link.
 
 **Plan reference:** §2 Service trust, §3 Postgres (RDS) Row-level security, §6 Validation (Joi), §7 Repository layout

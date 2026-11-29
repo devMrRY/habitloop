@@ -5,6 +5,7 @@
 -- Conventions: UTC dates, ISO weeks (1 = Monday), RLS on every user table.
 -- The database/session TimeZone must be 'UTC' so current_date is a UTC date.
 -- Requires Postgres 15+ (security_invoker views).
+-- No hard deletes (all services): the app role gets SELECT, INSERT, UPDATE only.
 -- To become node-pg-migrate migrations in backend/apps/activity-service/migrations/:
 -- node-pg-migrate wraps each migration in a transaction, so drop the explicit
 -- BEGIN/COMMIT around the units seed and put the seed in its own migration.
@@ -70,6 +71,12 @@ COMMIT;
 --   archive: active|paused -> archived (close any open pause: resumed_on = today)
 --   restore: archived -> active
 -- Logging (today only) is allowed in every status, including paused and archived.
+-- Challenge habits (source = 'challenge') are driven by events only:
+--   challenge.joined    -> create, or restore the existing habit to active
+--                          -> emit activity.habit.created (also on restore)
+--   challenge.left      -> archive
+--   challenge.cancelled -> archive every habit with that source_challenge_id
+--   challenge.participant.failed -> archive, if the habit was created late
 CREATE TABLE habits (
   id                   UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id              UUID         NOT NULL,                  -- from req.ctx, never the body
@@ -91,13 +98,20 @@ CREATE TABLE habits (
 
   CONSTRAINT uq_habit_owner UNIQUE (id, user_id),              -- target for composite FKs below
   CONSTRAINT chk_archived   CHECK ((status = 'archived') = (archived_at IS NOT NULL)),
-  CONSTRAINT chk_challenge  CHECK ((source = 'challenge') = (source_challenge_id IS NOT NULL))
+  CONSTRAINT chk_challenge  CHECK ((source = 'challenge') = (source_challenge_id IS NOT NULL)),
+  -- Challenge habits are uneditable by the participant: no edits, no schedule
+  -- changes, no pause/resume, no archive/restore. Only challenge events
+  -- change their status. They can still be logged.
+  CONSTRAINT chk_challenge_locked CHECK (source <> 'challenge' OR schedule_locked)
 );
 
-CREATE INDEX idx_habits_challenge ON habits (source_challenge_id) WHERE source_challenge_id IS NOT NULL;
+-- One habit per user per challenge. Rejoining restores the existing
+-- (archived) habit to active instead of creating a duplicate.
+CREATE UNIQUE INDEX uq_habit_challenge ON habits (user_id, source_challenge_id) WHERE source = 'challenge';
 
--- Names are unique per user across ALL statuses (archived names stay taken).
-CREATE UNIQUE INDEX uq_habit_name        ON habits (user_id, lower(name));
+-- Names are unique per user across ALL statuses (archived names stay taken),
+-- except challenge habits ('<habit_name>_challenge'), which may repeat.
+CREATE UNIQUE INDEX uq_habit_name        ON habits (user_id, lower(name)) WHERE source <> 'challenge';
 CREATE INDEX        idx_habits_user_status ON habits (user_id, status);
 
 
